@@ -260,8 +260,8 @@ select option{background:var(--bg);color:var(--text)}
 .char-tag.pinned,.term-tag.pinned{background:var(--pin-bg);border-color:var(--pin-border);color:var(--pin-text)}
 .char-tag.pending-delete,.term-tag.pending-delete-t{border-color:transparent!important;color:#c07070!important;background:rgba(176,48,48,.1)!important}
 .char-photo-tip,.picker-photo-tip{display:none;position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:4px;z-index:100;box-shadow:0 18px 40px -12px rgba(0,0,0,.6);pointer-events:none}
-.char-photo-tip img{width:110px;height:110px;object-fit:cover;border-radius:12px;display:block}
-.picker-photo-tip img{width:96px;height:96px;object-fit:cover;border-radius:12px;display:block}
+.char-photo-tip img{width:180px;height:180px;object-fit:cover;border-radius:12px;display:block}
+.picker-photo-tip img{width:180px;height:180px;object-fit:cover;border-radius:12px;display:block}
 .char-tag:hover .char-photo-tip,.char-tag-inline:hover .char-photo-tip,.picker-tag:hover .picker-photo-tip{display:block}
 .del-ring-wrap{position:relative;width:22px;height:22px;flex-shrink:0;cursor:pointer}
 .del-ring-bg{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(176,48,48,.22)}
@@ -344,7 +344,7 @@ select option{background:var(--bg);color:var(--text)}
 .reminder.quick{position:relative;z-index:5}
 .quick-name{position:relative;display:inline-block;cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
 .quick-photo-tip{display:none;position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:4px;z-index:100;box-shadow:0 18px 40px -12px rgba(0,0,0,.6);pointer-events:none}
-.quick-photo-tip img{width:110px;height:110px;object-fit:cover;border-radius:12px;display:block}
+.quick-photo-tip img{width:180px;height:180px;object-fit:cover;border-radius:12px;display:block}
 .quick-name:hover .quick-photo-tip,.quick-name:focus .quick-photo-tip{display:block}
 .quick-name.broken{text-decoration:none;cursor:default}
 .quick-name.broken .quick-photo-tip{display:none!important}
@@ -586,7 +586,7 @@ select option{background:var(--bg);color:var(--text)}
               </div>
             </div>
             <div class="form-row" style="margin-bottom:12px">
-              <input id="char-photo-input" placeholder="Ссылка на фото (необязательно)" style="flex:1">
+              <input id="char-photo-input" placeholder="Фото: ссылка или Ctrl+V" style="flex:1"><label class="btn btn-ghost" style="cursor:pointer" title="Выбрать фото с устройства">📷<input type="file" accept="image/*" hidden onchange="pickPhoto(this)"></label>
             </div>
             <div class="form-row"><button class="btn" onclick="addChar()">Добавить персонажа</button></div>
           </div>
@@ -762,7 +762,7 @@ function checkReminder(){
   }
   const[A,B]=quickPair.map(k=>escH(charName(k)));
   const[qa,qb]=quickPair.map(k=>{const photo=getChar(k)?.photo,n=escH(charName(k));
-    return photo?`<span class="quick-name" tabindex="0"><b>${n}</b><span class="quick-photo-tip"><img referrerpolicy="no-referrer" src="${escH(photo).replace(/"/g,'&quot;')}" alt="" onerror="this.parentNode.parentNode.classList.add('broken')"></span></span>`:`<b>${n}</b>`;});
+    return photo?`<span class="quick-name" tabindex="0"><b>${n}</b><span class="quick-photo-tip"><img referrerpolicy="no-referrer" src="${escH(photoSrc(photo)).replace(/"/g,'&quot;')}" alt="" onerror="this.parentNode.parentNode.classList.add('broken')"></span></span>`:`<b>${n}</b>`;});
   const btn=(s,r,t)=>`<button class="picker-tag" onclick="quickSave('${s}','${r}')">${t}</button>`;
   el.innerHTML=head+`<div class="quick-q">Как ${qa} и ${qb} обращаются друг к другу?</div><div class="quick-btns">`
     +btn('ты','ты','ты ↔ ты')+btn('вы','вы','вы ↔ вы')
@@ -1004,7 +1004,7 @@ window.renderChars=function(){
       return `<span class="char-tag pending-delete" data-key="${k}">${gIcon(c.gender)}${c.name}<span class="del-ring-wrap" onclick="restoreChar('${k}')"><span class="del-ring-bg"></span><svg class="del-ring-svg" viewBox="0 0 22 22"><circle class="del-ring-circle" cx="11" cy="11" r="9" style="stroke-dashoffset:${off}"/></svg><span class="del-ring-x">↩</span></span></span>`;
     }
     const isNew=!!newCharKeys[k];
-    const tip=c.photo?`<span class="char-photo-tip"><img referrerpolicy="no-referrer" src="${c.photo}" alt="" onerror="this.parentNode.style.display='none'"></span>`:'';
+    const tip=c.photo?`<span class="char-photo-tip"><img referrerpolicy="no-referrer" src="${photoSrc(c.photo)}" alt="" onerror="this.parentNode.style.display='none'"></span>`:'';
     const pinned=c.pinned;
     const pinClass=pinned?' pinned':'';
     const pinIcon=pinned?'★':'☆';
@@ -1018,6 +1018,30 @@ function updateSelects(){
   const chars=Object.entries(drama().chars||{}).map(([k,v])=>[k,typeof v==='object'?v.name:v]);
   const opts='<option value="">— выбрать —</option>'+chars.map(([k,n])=>`<option value="${k}">${n}</option>`).join('');
   ['find-a','find-b'].forEach(id=>{const el=document.getElementById(id);if(!el)return;const cur=el.value;el.innerHTML=opts;if(chars.find(([k])=>k===cur))el.value=cur;});
+}
+
+// фото хранится прямо в базе маленькой копией 180x180
+async function putPhoto(file,input){
+  try{
+    const img=await createImageBitmap(file);
+    const c=document.createElement('canvas');c.width=c.height=180;
+    const side=Math.min(img.width,img.height);
+    // квадрат по центру, по высоте ближе к верху, чтобы не срезать лицо
+    c.getContext('2d').drawImage(img,(img.width-side)/2,(img.height-side)/4,side,side,0,0,180,180);
+    input.value=c.toDataURL('image/jpeg',.85);
+    showToast('Фото добавлено, нажми кнопку сохранения');
+  }catch(e){alert('Не получилось прочитать картинку');}
+}
+window.pickPhoto=function(el){if(el.files[0])putPhoto(el.files[0],document.getElementById('char-photo-input'));el.value='';};
+document.addEventListener('paste',e=>{
+  const t=e.target;if(t.id!=='char-photo-input'&&t.id!=='medit-photo')return;
+  const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));
+  if(f){e.preventDefault();putPhoto(f,t);}
+});
+
+// ссылка в базе остаётся обычной, подменяется только при показе
+function photoSrc(u){
+  return /^https?:\/\/([\w-]+\.)*asianwiki\.com\//i.test(u)?'https://wsrv.nl/?w=180&h=180&fit=cover&a=top&url='+encodeURIComponent(u):u;
 }
 
 window.addChar=function(){
@@ -1182,7 +1206,7 @@ function renderPairPicker(){
     const idx=pickerSel.indexOf(k);
     const isSel=idx>=0;
     const label=isSel?`<span class="picker-label" style="background:${SLOT_COLORS[idx]}">${SLOT_LABELS[idx]}</span>`:'';
-    const tip=c.photo?`<span class="picker-photo-tip"><img referrerpolicy="no-referrer" src="${c.photo}" alt="" onerror="this.parentNode.style.display='none'"></span>`:'';
+    const tip=c.photo?`<span class="picker-photo-tip"><img referrerpolicy="no-referrer" src="${photoSrc(c.photo)}" alt="" onerror="this.parentNode.style.display='none'"></span>`:'';
     return `<span class="picker-tag${isSel?' selected':''}" onclick="pickerClick('${k}')" style="${isSel?'border-color:'+SLOT_COLORS[idx]:''}">${tip}${gIcon(c.gender)}${c.name}${label}</span>`;
   }).join('');
   renderSpeechInputs();
@@ -1225,7 +1249,7 @@ window.pickerClick=function(key){
 function badge(s){const c=s==='ты'?'ty':s==='вы'?'vy':'dash';return `<span class="badge ${c}">${s}</span>`;}
 function charTag(k){
   const c=getChar(k);if(!c)return k;
-  const photo=c.photo?`<span class="char-photo-tip"><img referrerpolicy="no-referrer" src="${c.photo}" alt="" onerror="this.parentNode.style.display='none'"></span>`:'';
+  const photo=c.photo?`<span class="char-photo-tip"><img referrerpolicy="no-referrer" src="${photoSrc(c.photo)}" alt="" onerror="this.parentNode.style.display='none'"></span>`:'';
   return `<span class="char-tag-inline">${photo}${gIcon(c.gender)}<span class="cn" title="${String(c.name).replace(/"/g,'&quot;')}">${c.name}</span></span>`;
 }
 
@@ -1371,7 +1395,7 @@ function renderSearchPicker(){
     const isSel=idx>=0;
     const col=idx===0?'var(--accent)':'#5ba8f5';
     const label=isSel?`<span class="picker-label" style="background:${col}">${idx===0?'А':'Б'}</span>`:'';
-    const tip=c.photo?`<span class="picker-photo-tip"><img referrerpolicy="no-referrer" src="${c.photo}" alt="" onerror="this.parentNode.style.display='none'"></span>`:'';
+    const tip=c.photo?`<span class="picker-photo-tip"><img referrerpolicy="no-referrer" src="${photoSrc(c.photo)}" alt="" onerror="this.parentNode.style.display='none'"></span>`:'';
     return `<span class="picker-tag${isSel?' selected':''}" onclick="searchPickerClick('${k}')" style="${isSel?'border-color:'+col:''}">${tip}${gIcon(c.gender)}${c.name}${label}</span>`;
   }).join('');
   renderResult();
@@ -1390,7 +1414,7 @@ function charPhotoPlaceholder(){
 }
 function charPhotoCard(k){
   const c=getChar(k);const photo=c&&c.photo?c.photo:'';const name=charName(k);
-  const imgEl=photo?('<img src="'+photo+'" alt="" style="width:80px;height:80px;object-fit:cover;border-radius:50%;border:2px solid var(--border2);display:block" onerror="this.outerHTML=charPhotoPlaceholder()">'):charPhotoPlaceholder();
+  const imgEl=photo?('<img referrerpolicy="no-referrer" src="'+photoSrc(photo)+'" alt="" style="width:80px;height:80px;object-fit:cover;border-radius:50%;border:2px solid var(--border2);display:block" onerror="this.outerHTML=charPhotoPlaceholder()">'):charPhotoPlaceholder();
   return '<div style="text-align:center;min-width:90px"><div style="margin:0 auto 8px;width:80px">'+imgEl+'</div><div style="font-size:13px;color:var(--text2);white-space:nowrap">'+gIcon(c?c.gender:'m')+name+'</div></div>';
 }
 
