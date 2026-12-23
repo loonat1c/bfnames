@@ -338,6 +338,12 @@ select option{background:var(--bg);color:var(--text)}
 .speech-label{font-size:13px;color:var(--text3);white-space:nowrap;min-width:60px}
 .speech-sel{font-size:14px;padding:7px 12px;border-radius:999px}
 
+.reminder.quick.show{display:block;border-radius:var(--r-lg)}
+.quick-head{font-size:12px;color:var(--text3);margin-bottom:6px}
+.quick-q{font-size:15px;color:var(--text);margin-bottom:10px}
+.quick-btns{display:flex;flex-wrap:wrap;gap:8px}
+.quick-btns .picker-tag{font-family:inherit}
+
 /* ── ОБРАЩЕНИЯ: список ── */
 .pairs-section{margin-bottom:24px}
 .pairs-section:last-child{margin-bottom:0}
@@ -552,11 +558,7 @@ select option{background:var(--bg);color:var(--text)}
       </div>
 
       <!-- REMINDER (inline) -->
-      <div class="reminder" id="reminder">
-        <span class="reminder-icon">💬</span>
-        <span class="reminder-text">Не забывай добавлять обращения между персонажами</span>
-        <span class="reminder-arrow" onclick="goToPairs()">→ Обращения</span>
-      </div>
+      <div class="reminder quick" id="reminder"></div>
 
       <!-- CHARS -->
       <div id="pane-chars" class="pane active">
@@ -718,15 +720,60 @@ window.toggleSidebar=()=>{document.getElementById('sidebar').classList.toggle('o
 window.closeSidebar=()=>{document.getElementById('sidebar').classList.remove('open');document.getElementById('sidebar-overlay').classList.remove('active');};
 
 // REMINDER
+// БЫСТРЫЕ ОБРАЩЕНИЯ
+let quickSkip=new Set(),quickFocus=null,quickPair=null;
+const pairId=(a,b)=>[a,b].sort().join('__');
+const escH=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+// важные пары: где хотя бы один из двоих — герой ★
+function keyPairs(d){
+  const chars=Object.entries(d.chars||{}).filter(([k,c])=>!pendingDeletes[k]);
+  const heroes=chars.filter(([,c])=>c.pinned),rest=chars.filter(([,c])=>!c.pinned);
+  const all=[];
+  heroes.forEach(([a],i)=>heroes.slice(i+1).forEach(([b])=>all.push([a,b])));
+  heroes.forEach(([a])=>rest.forEach(([b])=>all.push([a,b])));
+  const have=new Set(Object.values(d.pairs||{}).map(p=>pairId(p.a,p.b)));
+  return{heroes:heroes.length,all,missing:all.filter(([a,b])=>!have.has(pairId(a,b)))};
+}
 function checkReminder(){
   const el=document.getElementById('reminder');
-  if(!state.currentDrama){el.classList.remove('show');return;}
-  if(document.getElementById('pane-pairs')?.classList.contains('active')){el.classList.remove('show');return;}
   const d=drama();
-  // show for ongoing dramas always (regardless of whether pairs exist)
-  if(d.status==='done'||d.status==='trash'){el.classList.remove('show');return;}
-  el.classList.add('show');
+  const hide=!state.currentDrama||d.status==='done'||d.status==='trash'
+    ||document.getElementById('pane-pairs')?.classList.contains('active')
+    ||Object.keys(d.chars||{}).length<2;
+  el.classList.toggle('show',!hide);
+  if(hide)return;
+  const{heroes,all,missing}=keyPairs(d);
+  if(!heroes){el.innerHTML='<div class="quick-q">Отметь главных героев ★, и я спрошу про их обращения</div>';return;}
+  const open=missing.filter(([a,b])=>!quickSkip.has(pairId(a,b)));
+  // сначала пары только что добавленного персонажа
+  quickPair=open.find(p=>p.includes(quickFocus))||open[0]||null;
+  const head=`<div class="quick-head">Обращения героев: ${all.length-missing.length} из ${all.length}</div>`;
+  if(!quickPair){
+    el.innerHTML=head+`<div class="quick-q">${missing.length?'Остались только пропущенные пары':'✓ Всё заполнено'}</div>`
+      +(missing.length?'<div class="quick-btns"><button class="picker-tag" onclick="quickReset()">Показать снова</button></div>':'');
+    return;
+  }
+  const[A,B]=quickPair.map(k=>escH(charName(k)));
+  const btn=(s,r,t)=>`<button class="picker-tag" onclick="quickSave('${s}','${r}')">${t}</button>`;
+  el.innerHTML=head+`<div class="quick-q">Как <b>${A}</b> и <b>${B}</b> обращаются друг к другу?</div><div class="quick-btns">`
+    +btn('ты','ты','ты ↔ ты')+btn('вы','вы','вы ↔ вы')
+    +btn('ты','вы',`${A}: ты · ${B}: вы`)+btn('вы','ты',`${A}: вы · ${B}: ты`)
+    +btn('—','—','не общаются')
+    +'<button class="picker-tag" onclick="quickSkipPair()">пропустить →</button></div>';
 }
+window.quickSave=function(speech,speechRev){
+  if(!quickPair||dramaIsLocked())return;
+  const[a,b]=quickPair;
+  // кто-то из команды мог уже заполнить эту пару
+  if(Object.values(drama().pairs||{}).some(p=>pairId(p.a,p.b)===pairId(a,b))){checkReminder();return;}
+  const r=push(ref(db,`${dramaPath()}/pairs`));
+  set(r,{a,b,speech,speechRev,note:''});
+  logHistory(`Добавлено обращение <b>${charName(a)}</b> — <b>${charName(b)}</b> (${speech}/${speechRev})`,'add_pair_group',{pairs:[{key:r.key,a,b,speech,speechRev,note:''}]});
+  showToast('Обращение сохранено');
+  checkReminder();
+};
+window.quickSkipPair=function(){if(quickPair)quickSkip.add(pairId(...quickPair));checkReminder();};
+window.quickReset=function(){quickSkip.clear();checkReminder();};
 window.goToPairs=function(){
   const btn=document.getElementById('tab-pairs');
   if(btn)switchTab('pairs',btn);
@@ -787,8 +834,9 @@ window.renderSidebar=function(){
   function mkBtn(k,cls,showDel,showAir){
     const d=state.dramas[k];const isAct=state.currentDrama===k;
     const air=showAir&&d.airday?`<span style="font-size:10px;color:var(--text3);border:1px solid var(--border2);border-radius:5px;padding:1px 5px;flex-shrink:0">${airLabels[d.airday]}</span>`:'';
+    const kp=keyPairs(d);const done=kp.all.length&&!kp.missing.length?'<span title="Обращения героев заполнены" style="font-size:12px;color:var(--accent);flex-shrink:0">✓</span>':'';
     const del=showDel?`<button class="drama-del-btn" onclick="event.stopPropagation();confirmDeleteDrama('${k}')">🗑</button>`:'';
-    return `<button class="drama-btn${isAct?' active':''}${cls}" onclick="selectDrama('${k}')"><span class="dot"></span><span class="drama-btn-name">${d.name||k}</span>${air}${del}</button>`;
+    return `<button class="drama-btn${isAct?' active':''}${cls}" onclick="selectDrama('${k}')"><span class="dot"></span><span class="drama-btn-name">${d.name||k}</span>${done}${air}${del}</button>`;
   }
   function fill(list,id,cls,showDel,showAir){
     const el=document.getElementById(id);
@@ -971,7 +1019,7 @@ window.addChar=function(){
   set(r,{name:v,gender:selectedGender,photo,pinned:false});
   logHistory(`Добавлен персонаж <b>${v}</b>`,'add_char',{key:r.key,name:v,gender:selectedGender,photo,pinned:false});
   newCharKeys[r.key]=true;setTimeout(()=>{delete newCharKeys[r.key];renderChars();},10000);
-  inp.value='';document.getElementById('char-photo-input').value='';renderChars();checkReminder();
+  inp.value='';document.getElementById('char-photo-input').value='';quickFocus=r.key;renderChars();checkReminder();
 };
 
 window.togglePinChar=function(key){
@@ -1265,6 +1313,8 @@ window.addPair=function(){
       const sEl=document.getElementById('sp_'+a+'__'+b);
       const srEl=document.getElementById('sp_'+b+'__'+a);
       const s=sEl?sEl.value:'ты',sr=srEl?srEl.value:'ты';
+      // в группе уже заполненные пары не трогаем
+      if(pickerSel.length>2&&Object.values(pairs).some(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a)))continue;
       // remove duplicates
       Object.entries(pairs).forEach(([k,p])=>{if((p.a===a&&p.b===b)||(p.a===b&&p.b===a))remove(ref(db,`${dramaPath()}/pairs/${k}`));});
       const r=push(ref(db,`${dramaPath()}/pairs`));
@@ -1277,7 +1327,7 @@ window.addPair=function(){
   if(savedKeys.length===1){
     const sk=savedKeys[0];
     logHistory(`Добавлено обращение <b>${charName(sk.a)}</b> — <b>${charName(sk.b)}</b> (${sk.speech}/${sk.speechRev})`,'add_pair_group',{pairs:savedKeys});
-  } else {
+  } else if(savedKeys.length){
     const names=pickerSel.map(k=>`<b>${charName(k)}</b>`).join(', ');
     logHistory(`Добавлена группа обращений: ${names}`,'add_pair_group',{pairs:savedKeys});
   }
