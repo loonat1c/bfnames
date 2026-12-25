@@ -430,12 +430,40 @@ select option{background:var(--bg);color:var(--text)}
 }
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.cat-head{flex-basis:100%;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text2);margin-top:8px}
-.mini-btn{background:none;border:none;color:var(--text3);cursor:pointer;font-size:14px;padding:2px 6px}
-.note-item{display:flex;gap:6px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
-.note-text{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
-#notes-list.collapsed{max-height:220px;overflow:hidden}
-#modal-body{max-height:55vh;overflow-y:auto}
+#pane-chars.active{grid-template-rows:auto 1fr}
+.reminder.quick.done{padding:10px 18px}
+.reminder.done .quick-head{display:none}
+.reminder.done .quick-q{margin:0;font-size:14px;color:var(--text2)}
+.cat-group{flex-basis:100%;padding:10px 12px 12px;background:color-mix(in srgb,var(--surface2) 35%,transparent);border:1px solid var(--line);border-radius:var(--r-md)}
+.cat-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;font:500 13px var(--font-display);color:var(--text2)}
+.cat-count{font:500 12px var(--font-body);color:var(--text3)}
+.cat-head .mini-btn:first-of-type{margin-left:auto}
+.cat-tags{display:flex;flex-wrap:wrap;gap:8px}
+.cat-add{flex-basis:100%;padding:9px;background:none;border:1px dashed var(--border2);border-radius:var(--r-md);color:var(--text3);font:500 13px var(--font-body);cursor:pointer}
+.cat-add:hover{color:var(--accent);border-color:var(--accent)}
+.mini-btn{width:28px;height:28px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:none;border:none;border-radius:50%;color:var(--text3);cursor:pointer;font-size:14px}
+.mini-btn:hover{background:var(--surface2);color:var(--text)}
+.pair-edit{position:absolute;top:50%;right:38px;transform:translateY(-50%);width:26px;height:26px;opacity:0}
+.pair-item:hover .pair-edit,.pair-edit:focus-visible{opacity:1}
+@media(hover:none){.pair-edit{opacity:.65}}
+.pair-item{padding-right:74px}
+#notes-list{display:flex;flex-direction:column;gap:8px}
+.note-item{display:flex;gap:4px;align-items:flex-start;padding:8px 8px 8px 14px;background:color-mix(in srgb,var(--surface2) 55%,transparent);border:1px solid var(--line);border-radius:var(--r-md);font-size:14px;line-height:1.5}
+.note-text{flex:1;min-width:0;padding-top:3px;white-space:pre-wrap;overflow-wrap:anywhere}
+#notes-list.collapsed{max-height:230px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 65%,transparent);mask-image:linear-gradient(#000 65%,transparent)}
+.note-add{display:flex;gap:8px;align-items:flex-end;margin-top:10px}
+textarea{width:100%;padding:11px 16px;font:400 14.5px/1.5 var(--font-body);background:color-mix(in srgb,var(--surface2) 70%,transparent);border:1px solid var(--line);border-radius:var(--r-md);color:var(--text);outline:none;resize:vertical}
+textarea:focus{border-color:var(--accent)}
+.chip-grid{display:flex;flex-wrap:wrap;gap:8px}
+.modal-body .chip,.modal-body .seg3 label{display:block;margin:0;cursor:pointer;position:relative}
+.chip input,.seg3 input{position:absolute;opacity:0;width:1px;height:1px}
+.chip span{display:block;padding:7px 14px;border:1px solid var(--line);border-radius:999px;font-size:14px;color:var(--text2)}
+.chip input:checked+span,.seg3 input:checked+span{background:var(--accent);border-color:var(--accent);color:var(--btn-text,#0f0e0c);font-weight:600}
+.chip input:focus-visible+span,.seg3 input:focus-visible+span{outline:2px solid var(--accent2);outline-offset:2px}
+.ep-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;color:var(--text2)}
+.seg3{display:flex;flex-shrink:0;padding:3px;gap:2px;border:1px solid var(--line);border-radius:999px}
+.seg3 span{display:block;min-width:40px;padding:6px 10px;text-align:center;border-radius:999px;font-size:13px}
+.ep-pair{display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:color-mix(in srgb,var(--surface2) 55%,transparent);border-radius:var(--r-md)}
 </style>
 </head>
 <body>
@@ -612,7 +640,6 @@ select option{background:var(--bg);color:var(--text)}
               <option value="date">По дате</option>
             </select>
           </div>
-          <div class="form-row" style="margin-bottom:10px"><button class="btn btn-ghost" onclick="editCat()">+ Категория</button></div>
           <div class="chars-wrap" id="chars-list"></div>
           <div class="card-divider"></div>
           <div class="card-header">
@@ -623,8 +650,8 @@ select option{background:var(--bg);color:var(--text)}
           <div class="card-divider"></div>
           <div class="card-title">Заметки</div>
           <div id="notes-list"></div>
-          <div class="form-row" style="margin-top:10px">
-            <textarea id="note-new" rows="2" placeholder="Заметка или термин…" style="flex:1;resize:vertical"></textarea>
+          <div class="note-add">
+            <textarea id="note-new" rows="2" placeholder="Заметка или термин… (Ctrl+Enter)" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey))addNote()"></textarea>
             <button class="btn" onclick="addNote()">Добавить</button>
           </div>
         </div>
@@ -761,7 +788,7 @@ function checkReminder(){
   const hide=!state.currentDrama||d.status==='done'||d.status==='trash'
     ||document.getElementById('pane-pairs')?.classList.contains('active')
     ||Object.keys(d.chars||{}).length<2;
-  el.classList.toggle('show',!hide);
+  el.classList.toggle('show',!hide);el.classList.remove('done');
   if(hide)return;
   const{heroes,all,missing}=keyPairs(d);
   if(!heroes){el.innerHTML='<div class="quick-q">Отметь главных героев ★, и я спрошу про их обращения</div>';return;}
@@ -770,6 +797,7 @@ function checkReminder(){
   quickPair=open.find(p=>p.includes(quickFocus))||open[0]||null;
   const head=`<div class="quick-head">Обращения героев: ${all.length-missing.length} из ${all.length}</div>`;
   if(!quickPair){
+    el.classList.toggle('done',!missing.length);
     el.innerHTML=head+`<div class="quick-q">${missing.length?'Остались только пропущенные пары':'✓ Всё заполнено'}</div>`
       +(missing.length?'<div class="quick-btns"><button class="picker-tag" onclick="quickReset()">Показать снова</button></div>':'');
     return;
@@ -1031,10 +1059,10 @@ window.renderChars=function(){
   let html=heroes.length?`<div class="heroes-group">${heroes.map(tagHtml).join('')}</div><span class="chars-break"></span>`:'';
   cats.forEach(([k,cat])=>{
     const list=inCat(k);if(q&&!list.length)return;
-    html+=`<div class="cat-head">${escH(cat.name)}<button class="mini-btn" onclick="editCat('${k}')" title="Изменить">✎</button><button class="mini-btn" onclick="removeCat('${k}')" title="Удалить категорию">×</button></div>`+list.map(tagHtml).join('');
+    html+=`<div class="cat-group"><div class="cat-head">${escH(cat.name)}<span class="cat-count">${list.length}</span><button class="mini-btn" onclick="editCat('${k}')" title="Изменить">✎</button><button class="mini-btn" onclick="removeCat('${k}')" title="Удалить категорию">×</button></div><div class="cat-tags">${list.map(tagHtml).join('')||'<span class="empty">Пусто: нажми ✎ и отметь имена</span>'}</div></div>`;
   });
-  if(cats.length&&other.length)html+='<div class="cat-head">Без категории</div>';
-  w.innerHTML=html+other.map(tagHtml).join('');
+  if(cats.length&&other.length)html+='<div class="cat-head" style="flex-basis:100%;margin:6px 0 0">Без категории</div>';
+  w.innerHTML=html+other.map(tagHtml).join('')+(q?'':'<button class="cat-add" onclick="editCat()">+ Новая категория</button>');
 };
 
 function updateSelects(){
@@ -1122,7 +1150,7 @@ window.editCat=function(key){
   if(dramaIsLocked()){showLockedMsg();return;}
   const cat=key?(drama().cats||{})[key]:null;
   const list=Object.entries(drama().chars||{}).map(([k])=>[k,getChar(k)]).sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru'));
-  const boxes=list.map(([k,c])=>`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="cat-box" value="${k}" style="width:auto"${key&&c.cat===key?' checked':''}>${escH(c.name)}</label>`).join('');
+  const boxes=list.map(([k,c])=>`<label class="chip"><input type="checkbox" class="cat-box" value="${k}"${key&&c.cat===key?' checked':''}><span>${escH(c.name)}</span></label>`).join('');
   showEdit(key?'Редактировать категорию':'Новая категория',[{id:'name',label:'Название',value:cat?cat.name:'',placeholder:'Окружение Сучжон'}],vals=>{
     if(!vals.name)return;
     const id=key||push(ref(db,`${dramaPath()}/cats`)).key;
@@ -1132,7 +1160,7 @@ window.editCat=function(key){
       if(b.checked&&c.cat!==id)update(ref(db,`${dramaPath()}/chars/${b.value}`),{cat:id});
       else if(!b.checked&&c.cat===id)update(ref(db,`${dramaPath()}/chars/${b.value}`),{cat:''});
     });
-  },boxes);
+  },`<div><label>Кто входит</label><div class="chip-grid">${boxes}</div></div>`);
 };
 window.removeCat=function(key){
   if(dramaIsLocked()){showLockedMsg();return;}
@@ -1177,13 +1205,13 @@ window.removeNote=function(key){
 window.editPairs=function(keys){
   if(dramaIsLocked()){showLockedMsg();return;}
   const all=drama().pairs||{},list=keys.filter(k=>all[k]);if(!list.length)return;
-  const sel=(id,cur)=>`<select id="${id}">${[...new Set(['ты','вы','—',cur])].map(v=>`<option${v===cur?' selected':''}>${v}</option>`).join('')}</select>`;
+  const seg=(name,cur)=>`<div class="seg3">${[...new Set(['ты','вы','—',cur])].map(v=>`<label><input type="radio" name="${name}" value="${v}"${v===cur?' checked':''}><span>${v}</span></label>`).join('')}</div>`;
   const rows=list.map((k,i)=>{const p=all[k],a=escH(charName(p.a)),b=escH(charName(p.b));
-    return `<div><label>${a} → ${b}</label>${sel('ep-s'+i,p.speech)}<label>${b} → ${a}</label>${sel('ep-r'+i,p.speechRev)}</div>`;}).join('');
+    return `<div class="ep-pair"><div class="ep-row"><span>${a} → ${b}</span>${seg('ep-s'+i,p.speech)}</div><div class="ep-row"><span>${b} → ${a}</span>${seg('ep-r'+i,p.speechRev)}</div></div>`;}).join('');
   const note=list.map(k=>all[k].note).find(Boolean)||'';
   showEdit('Редактировать обращение',[{id:'note',label:'Заметка',value:note}],vals=>{
     list.forEach((k,i)=>{
-      const p=all[k],speech=document.getElementById('ep-s'+i).value,speechRev=document.getElementById('ep-r'+i).value;
+      const p=all[k],speech=document.querySelector(`[name="ep-s${i}"]:checked`).value,speechRev=document.querySelector(`[name="ep-r${i}"]:checked`).value;
       const n=vals.note===note?(p.note||''):vals.note;
       if(speech===p.speech&&speechRev===p.speechRev&&n===(p.note||''))return;
       update(ref(db,`${dramaPath()}/pairs/${k}`),{speech,speechRev,note:n});
@@ -1390,14 +1418,14 @@ function renderPairs(){
       sections[speech].push({sort:nm(names[0]),html:`<div class="pair-item ${cls(speech)}">
         <div class="pair-group-names">${names.map(charTag).join('')}</div>
         <div class="pair-note">Группа · ${names.length}${note?' · '+note:''}</div>
-        <button class="mini-btn" onclick="editPairs([${keys.map(k=>"'"+k+"'").join(',')}])" title="Изменить">✎ изменить</button>
+        <button class="mini-btn pair-edit" onclick="editPairs([${keys.map(k=>"'"+k+"'").join(',')}])" title="Изменить" aria-label="Изменить">✎</button>
         <button class="del-btn pair-del" onclick="confirmRemovePairGroup([${keys.map(k=>"'"+k+"'").join(',')}])" title="Удалить группу" aria-label="Удалить группу">×</button></div>`});
     }
   }
 
   pairs.forEach(p=>{
     if(rendered.has(p.k))return;
-    const del=`<button class="mini-btn" onclick="editPairs(['${p.k}'])" title="Изменить">✎ изменить</button><button class="del-btn pair-del" onclick="removePair('${p.k}')" title="Удалить" aria-label="Удалить">×</button>`;
+    const del=`<button class="mini-btn pair-edit" onclick="editPairs(['${p.k}'])" title="Изменить" aria-label="Изменить">✎</button><button class="del-btn pair-del" onclick="removePair('${p.k}')" title="Удалить" aria-label="Удалить">×</button>`;
     if(p.sym){
       const [x,y]=[p.a,p.b].sort(byName);
       sections[p.speech].push({sort:nm(x),html:`<div class="pair-item ${cls(p.speech)}">
