@@ -430,6 +430,12 @@ select option{background:var(--bg);color:var(--text)}
 }
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.cat-head{flex-basis:100%;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text2);margin-top:8px}
+.mini-btn{background:none;border:none;color:var(--text3);cursor:pointer;font-size:14px;padding:2px 6px}
+.note-item{display:flex;gap:6px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.note-text{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#notes-list.collapsed{max-height:220px;overflow:hidden}
+#modal-body{max-height:55vh;overflow-y:auto}
 </style>
 </head>
 <body>
@@ -606,6 +612,7 @@ select option{background:var(--bg);color:var(--text)}
               <option value="date">По дате</option>
             </select>
           </div>
+          <div class="form-row" style="margin-bottom:10px"><button class="btn btn-ghost" onclick="editCat()">+ Категория</button></div>
           <div class="chars-wrap" id="chars-list"></div>
           <div class="card-divider"></div>
           <div class="card-header">
@@ -613,6 +620,13 @@ select option{background:var(--bg);color:var(--text)}
             <input id="terms-search" placeholder="Поиск…" oninput="renderTerms()" style="font-size:13px;padding:7px 11px;width:130px;flex-shrink:0">
           </div>
           <div class="chars-wrap" id="terms-list"></div>
+          <div class="card-divider"></div>
+          <div class="card-title">Заметки</div>
+          <div id="notes-list"></div>
+          <div class="form-row" style="margin-top:10px">
+            <textarea id="note-new" rows="2" placeholder="Заметка или термин…" style="flex:1;resize:vertical"></textarea>
+            <button class="btn" onclick="addNote()">Добавить</button>
+          </div>
         </div>
         <div class="card">
           <div class="card-title">День недели эфира</div>
@@ -894,7 +908,7 @@ document.getElementById('modal-overlay').addEventListener('click',e=>{if(e.targe
 // CURRENT DRAMA
 function renderCurrentDrama(){
   const d=state.dramas[state.currentDrama];if(!d)return;
-  renderChars();renderTerms();renderPairs();renderPairPicker();updateSelects();renderHistory();
+  renderChars();renderTerms();renderNotes();renderPairs();renderPairPicker();updateSelects();renderHistory();
   const s=d.status||'ongoing';
   ['ongoing','done','trash'].forEach(v=>document.getElementById('status-'+v).classList.toggle('active',s===v));
   document.getElementById('del-drama-btn').classList.toggle('show',s==='trash');
@@ -971,7 +985,7 @@ function renderHistory(){
 function confirmUndo(action){showConfirm('Подтвердить откат','Это действие изменит данные. Продолжить?',action,'Откатить');}
 
 window.undoAddChar=(ck,hk)=>confirmUndo(()=>{remove(ref(db,`${dramaPath()}/chars/${ck}`));remove(ref(db,`${dramaPath()}/history/${hk}`));});
-window.undoDelChar=hk=>confirmUndo(()=>{const h=(drama().history||{})[hk];if(!h)return;const p=h.payload;set(ref(db,`${dramaPath()}/chars/${p.key}`),{name:p.name,gender:p.gender||'m',photo:p.photo||'',pinned:p.pinned||false});remove(ref(db,`${dramaPath()}/history/${hk}`));});
+window.undoDelChar=hk=>confirmUndo(()=>{const h=(drama().history||{})[hk];if(!h)return;const p=h.payload;set(ref(db,`${dramaPath()}/chars/${p.key}`),{name:p.name,gender:p.gender||'m',photo:p.photo||'',pinned:p.pinned||false,cat:p.cat||''});remove(ref(db,`${dramaPath()}/history/${hk}`));});
 window.undoAddTerm=(tk,hk)=>confirmUndo(()=>{remove(ref(db,`${dramaPath()}/terms/${tk}`));remove(ref(db,`${dramaPath()}/history/${hk}`));});
 window.undoDelTerm=hk=>confirmUndo(()=>{const h=(drama().history||{})[hk];if(!h)return;const p=h.payload;set(ref(db,`${dramaPath()}/terms/${p.key}`),{val:p.val,pinned:p.pinned||false});remove(ref(db,`${dramaPath()}/history/${hk}`));});
 window.undoAddPairGroup=hk=>confirmUndo(()=>{const h=(drama().history||{})[hk];if(!h)return;(h.payload.pairs||[]).forEach(p=>remove(ref(db,`${dramaPath()}/pairs/${p.key}`)));remove(ref(db,`${dramaPath()}/history/${hk}`));});
@@ -996,7 +1010,7 @@ window.renderChars=function(){
   if(sort==='alpha')chars=[...chars].sort((a,b)=>{if(a[1].pinned&&!b[1].pinned)return -1;if(!a[1].pinned&&b[1].pinned)return 1;return a[1].name.localeCompare(b[1].name,'ru');});
   else chars=[...chars].sort((a,b)=>{if(a[1].pinned&&!b[1].pinned)return -1;if(!a[1].pinned&&b[1].pinned)return 1;if(a[1].pinned&&b[1].pinned)return a[1].name.localeCompare(b[1].name,'ru');return 0;});
   const w=document.getElementById('chars-list');
-  if(!chars.length){w.innerHTML='<span class="empty">Нет персонажей</span>';return;}
+  if(!chars.length&&(q||!sortedCats().length)){w.innerHTML='<span class="empty">Нет персонажей</span>';return;}
   const tagHtml=([k,c])=>{
     if(pendingDeletes[k]){
       const prog=Math.min((Date.now()-pendingDeletes[k].startTs)/DELETE_MS,1);
@@ -1011,7 +1025,16 @@ window.renderChars=function(){
     return `<span class="char-tag${isNew?' char-new':''}${pinClass}" data-key="${k}">${tip}${pinned?'<span class="hero-star">★</span>':''}${gIcon(c.gender)}<span class="copy-name" onclick="copyChar('${k}')">${c.name}</span><span class="char-actions"><button class="act-btn" onclick="toggleActMenu(event,'act-c-${k}')" title="Действия">⋮</button><div class="act-menu" id="act-c-${k}"><div class="act-menu-item${pinned?' pinned-item':''}" onclick="closeActMenus();togglePinChar('${k}')">${pinned?'★ Не главный герой':'☆ Главный герой'}</div><div class="act-menu-item" onclick="closeActMenus();openEditChar('${k}')">✎ Изменить</div><div class="act-menu-item danger" onclick="closeActMenus();removeChar('${k}')">× Удалить</div></div></span></span>`;
   };
   const heroes=chars.filter(([,c])=>c.pinned),rest=chars.filter(([,c])=>!c.pinned);
-  w.innerHTML=(heroes.length?`<div class="heroes-group">${heroes.map(tagHtml).join('')}</div>`+(rest.length?'<span class="chars-break"></span>':''):'')+rest.map(tagHtml).join('');
+  const cats=sortedCats();
+  const inCat=k=>rest.filter(([,c])=>c.cat===k);
+  const other=rest.filter(([,c])=>!cats.some(([k])=>k===c.cat));
+  let html=heroes.length?`<div class="heroes-group">${heroes.map(tagHtml).join('')}</div><span class="chars-break"></span>`:'';
+  cats.forEach(([k,cat])=>{
+    const list=inCat(k);if(q&&!list.length)return;
+    html+=`<div class="cat-head">${escH(cat.name)}<button class="mini-btn" onclick="editCat('${k}')" title="Изменить">✎</button><button class="mini-btn" onclick="removeCat('${k}')" title="Удалить категорию">×</button></div>`+list.map(tagHtml).join('');
+  });
+  if(cats.length&&other.length)html+='<div class="cat-head">Без категории</div>';
+  w.innerHTML=html+other.map(tagHtml).join('');
 };
 
 function updateSelects(){
@@ -1079,7 +1102,7 @@ function animateRing(key){
 }
 window.removeChar=function(key){
   if(pendingDeletes[key])return;const c=getChar(key);if(!c)return;
-  pendingDeletes[key]={name:c.name,gender:c.gender,photo:c.photo,pinned:c.pinned,startTs:Date.now(),timer:null,rafId:null};
+  pendingDeletes[key]={name:c.name,gender:c.gender,photo:c.photo,pinned:c.pinned,cat:c.cat||'',startTs:Date.now(),timer:null,rafId:null};
   renderChars();
   pendingDeletes[key].rafId=requestAnimationFrame(()=>animateRing(key));
   pendingDeletes[key].timer=setTimeout(()=>{
@@ -1087,11 +1110,87 @@ window.removeChar=function(key){
     const pairs=drama().pairs||{};
     Object.entries(pairs).filter(([,p])=>p.a===key||p.b===key).forEach(([pk])=>remove(ref(db,`${dramaPath()}/pairs/${pk}`)));
     remove(ref(db,`${dramaPath()}/chars/${key}`));
-    logHistory(`Удалён персонаж <b>${c.name}</b>`,'del_char',{key,name:c.name,gender:c.gender,photo:c.photo||'',pinned:c.pinned||false});
+    logHistory(`Удалён персонаж <b>${c.name}</b>`,'del_char',{key,name:c.name,gender:c.gender,photo:c.photo||'',pinned:c.pinned||false,cat:c.cat||''});
     delete pendingDeletes[key];renderChars();
   },DELETE_MS);
 };
 window.restoreChar=function(key){if(!pendingDeletes[key])return;clearTimeout(pendingDeletes[key].timer);if(pendingDeletes[key].rafId)cancelAnimationFrame(pendingDeletes[key].rafId);delete pendingDeletes[key];renderChars();};
+
+// КАТЕГОРИИ
+function sortedCats(){return Object.entries(drama().cats||{}).sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru'));}
+window.editCat=function(key){
+  if(dramaIsLocked()){showLockedMsg();return;}
+  const cat=key?(drama().cats||{})[key]:null;
+  const list=Object.entries(drama().chars||{}).map(([k])=>[k,getChar(k)]).sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru'));
+  const boxes=list.map(([k,c])=>`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="cat-box" value="${k}" style="width:auto"${key&&c.cat===key?' checked':''}>${escH(c.name)}</label>`).join('');
+  showEdit(key?'Редактировать категорию':'Новая категория',[{id:'name',label:'Название',value:cat?cat.name:'',placeholder:'Окружение Сучжон'}],vals=>{
+    if(!vals.name)return;
+    const id=key||push(ref(db,`${dramaPath()}/cats`)).key;
+    set(ref(db,`${dramaPath()}/cats/${id}`),{name:vals.name});
+    document.querySelectorAll('.cat-box').forEach(b=>{
+      const c=getChar(b.value);if(!c)return;
+      if(b.checked&&c.cat!==id)update(ref(db,`${dramaPath()}/chars/${b.value}`),{cat:id});
+      else if(!b.checked&&c.cat===id)update(ref(db,`${dramaPath()}/chars/${b.value}`),{cat:''});
+    });
+  },boxes);
+};
+window.removeCat=function(key){
+  if(dramaIsLocked()){showLockedMsg();return;}
+  const cat=(drama().cats||{})[key];if(!cat)return;
+  showConfirm('Удалить категорию?',`«${cat.name}». Имена останутся.`,()=>{
+    Object.keys(drama().chars||{}).forEach(k=>{if(getChar(k).cat===key)update(ref(db,`${dramaPath()}/chars/${k}`),{cat:''});});
+    remove(ref(db,`${dramaPath()}/cats/${key}`));
+  });
+};
+
+// ЗАМЕТКИ
+let notesOpen=false;
+window.renderNotes=function(){
+  const w=document.getElementById('notes-list');
+  const notes=Object.entries(drama().notes||{});
+  const big=notes.length>5||notes.reduce((n,[,x])=>n+x.text.length,0)>500;
+  w.classList.toggle('collapsed',big&&!notesOpen);
+  w.innerHTML=notes.length?notes.map(([k,n])=>`<div class="note-item"><div class="note-text">${escH(n.text)}</div><button class="mini-btn" onclick="editNote('${k}')" title="Изменить">✎</button><button class="mini-btn" onclick="removeNote('${k}')" title="Удалить">×</button></div>`).join(''):'<span class="empty">Нет заметок</span>';
+  let t=document.getElementById('notes-toggle');
+  if(!t){t=document.createElement('button');t.id='notes-toggle';t.className='btn btn-ghost';t.style.marginTop='8px';t.onclick=()=>{notesOpen=!notesOpen;renderNotes();};w.after(t);}
+  t.style.display=big?'':'none';
+  t.textContent=notesOpen?'Свернуть':`Показать все (${notes.length})`;
+};
+window.addNote=function(){
+  if(dramaIsLocked()){showLockedMsg();return;}
+  const inp=document.getElementById('note-new');const text=inp.value.trim();if(!text||!state.currentDrama)return;
+  set(push(ref(db,`${dramaPath()}/notes`)),{text});
+  inp.value='';notesOpen=true;renderNotes();
+};
+window.editNote=function(key){
+  if(dramaIsLocked()){showLockedMsg();return;}
+  const n=(drama().notes||{})[key];if(!n)return;
+  showEdit('Редактировать заметку',[],()=>{const text=document.getElementById('medit-text').value.trim();if(text)set(ref(db,`${dramaPath()}/notes/${key}`),{text});},`<textarea id="medit-text" rows="8">${escH(n.text)}</textarea>`);
+};
+window.removeNote=function(key){
+  if(dramaIsLocked()){showLockedMsg();return;}
+  const n=(drama().notes||{})[key];if(!n)return;
+  showConfirm('Удалить заметку?',n.text.slice(0,120),()=>remove(ref(db,`${dramaPath()}/notes/${key}`)));
+};
+
+// РЕДАКТИРОВАНИЕ ОБРАЩЕНИЙ
+window.editPairs=function(keys){
+  if(dramaIsLocked()){showLockedMsg();return;}
+  const all=drama().pairs||{},list=keys.filter(k=>all[k]);if(!list.length)return;
+  const sel=(id,cur)=>`<select id="${id}">${[...new Set(['ты','вы','—',cur])].map(v=>`<option${v===cur?' selected':''}>${v}</option>`).join('')}</select>`;
+  const rows=list.map((k,i)=>{const p=all[k],a=escH(charName(p.a)),b=escH(charName(p.b));
+    return `<div><label>${a} → ${b}</label>${sel('ep-s'+i,p.speech)}<label>${b} → ${a}</label>${sel('ep-r'+i,p.speechRev)}</div>`;}).join('');
+  const note=list.map(k=>all[k].note).find(Boolean)||'';
+  showEdit('Редактировать обращение',[{id:'note',label:'Заметка',value:note}],vals=>{
+    list.forEach((k,i)=>{
+      const p=all[k],speech=document.getElementById('ep-s'+i).value,speechRev=document.getElementById('ep-r'+i).value;
+      const n=vals.note===note?(p.note||''):vals.note;
+      if(speech===p.speech&&speechRev===p.speechRev&&n===(p.note||''))return;
+      update(ref(db,`${dramaPath()}/pairs/${k}`),{speech,speechRev,note:n});
+      logHistory(`Изменено обращение <b>${charName(p.a)}</b> — <b>${charName(p.b)}</b> (${speech}/${speechRev})`,'edit_pair',{pairKey:k});
+    });
+  },rows);
+};
 
 // TERMS
 window.renderTerms=function(){
@@ -1291,13 +1390,14 @@ function renderPairs(){
       sections[speech].push({sort:nm(names[0]),html:`<div class="pair-item ${cls(speech)}">
         <div class="pair-group-names">${names.map(charTag).join('')}</div>
         <div class="pair-note">Группа · ${names.length}${note?' · '+note:''}</div>
+        <button class="mini-btn" onclick="editPairs([${keys.map(k=>"'"+k+"'").join(',')}])" title="Изменить">✎ изменить</button>
         <button class="del-btn pair-del" onclick="confirmRemovePairGroup([${keys.map(k=>"'"+k+"'").join(',')}])" title="Удалить группу" aria-label="Удалить группу">×</button></div>`});
     }
   }
 
   pairs.forEach(p=>{
     if(rendered.has(p.k))return;
-    const del=`<button class="del-btn pair-del" onclick="removePair('${p.k}')" title="Удалить" aria-label="Удалить">×</button>`;
+    const del=`<button class="mini-btn" onclick="editPairs(['${p.k}'])" title="Изменить">✎ изменить</button><button class="del-btn pair-del" onclick="removePair('${p.k}')" title="Удалить" aria-label="Удалить">×</button>`;
     if(p.sym){
       const [x,y]=[p.a,p.b].sort(byName);
       sections[p.speech].push({sort:nm(x),html:`<div class="pair-item ${cls(p.speech)}">
